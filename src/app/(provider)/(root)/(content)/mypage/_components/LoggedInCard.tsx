@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { SkeletonText } from '@/components/ui/Skeleton';
 import { useRouter } from 'next/navigation';
 import {
+  ChartNoAxesColumnIncreasing,
   CalendarDays,
   GraduationCap,
   KeyRound,
@@ -161,6 +162,16 @@ export default function LoggedInCard({ user, loading = false }: LoggedInCardProp
           </div>
 
           <ul className="border-surface-border mt-5 border-t">
+            {user?.isAdmin ? (
+              <li className="border-surface-border border-b">
+                <ManagementLinkCard
+                  href="/admin/admob"
+                  icon={ChartNoAxesColumnIncreasing}
+                  title="앱 광고 실적"
+                  description="관리자 전용 AdMob 실적을 확인해요."
+                />
+              </li>
+            ) : null}
             <li className="border-surface-border border-b last:border-b-0">
               <ManagementLinkCard
                 disabled={loading}
