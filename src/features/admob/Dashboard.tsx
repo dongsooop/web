@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+import { Skeleton } from '@/components/ui/Skeleton';
+
 import {
   aggregateReport,
   dateRange,
@@ -10,12 +12,12 @@ import {
   platforms,
   type AdMobReport,
   type Metric,
+  type MetricResult,
   type Platform,
 } from './report';
 
 const zero = BigInt(0);
 const summary: Metric[] = ['estimatedEarningsMicros', 'impressions', 'ecpm', 'ctr'];
-const chartKeys: Metric[] = ['estimatedEarningsMicros', 'impressions', 'adRequests', 'clicks'];
 const platformKeys: Metric[] = [
   'estimatedEarningsMicros',
   'impressions',
@@ -34,9 +36,10 @@ function MetricValue({
   currency,
 }: {
   metric: Metric;
-  value: bigint | null;
+  value: MetricResult;
   currency: string;
 }) {
+  if (value === 'partial') return <span className="text-surface-muted">일부 누락</span>;
   if (value === null)
     return (
       <span className="text-surface-muted">
@@ -54,12 +57,12 @@ export function AdMobSkeleton() {
       <div aria-hidden className={`${wash} grid grid-cols-2 gap-4 p-4 sm:grid-cols-4`}>
         {summary.map((key) => (
           <div key={key} className="space-y-3">
-            <div className="skeleton-base h-3 w-16 rounded" />
-            <div className="skeleton-base h-6 w-3/4 rounded" />
+            <Skeleton className="h-3 w-16 rounded" />
+            <Skeleton className="h-6 w-3/4 rounded" />
           </div>
         ))}
       </div>
-      <div aria-hidden className={`${wash} skeleton-base h-56`} />
+      <Skeleton className={`${wash} h-56`} />
     </div>
   );
 }
@@ -71,7 +74,8 @@ function Trend({ report }: { report: AdMobReport }) {
     day,
     value: aggregateReport(report.rows.filter((row) => row.date === day))[metric],
   }));
-  const values = days.flatMap(({ value }) => (value === null ? [] : [value]));
+  const values = days.flatMap(({ value }) => (typeof value === 'bigint' ? [value] : []));
+  const hasPartialDay = days.some(({ value }) => value === 'partial');
   const low = values.reduce((min, value) => (value < min ? value : min), zero);
   const high = values.reduce((max, value) => (value > max ? value : max), zero);
   const span = high - low || BigInt(1);
@@ -79,7 +83,7 @@ function Trend({ report }: { report: AdMobReport }) {
   const baseline = percent(-low);
   const active =
     days.find(({ day }) => day === selectedDay) ??
-    [...days].reverse().find(({ value }) => value !== null);
+    [...days].reverse().find(({ value }) => typeof value === 'bigint');
   const dateLabel = (value: string) => value.slice(5).replace('-', '.');
 
   return (
@@ -95,7 +99,7 @@ function Trend({ report }: { report: AdMobReport }) {
             value={metric}
             onChange={(event) => setMetric(event.target.value as Metric)}
           >
-            {chartKeys.map((key) => (
+            {metricKeys.map((key) => (
               <option key={key} value={key}>
                 {metrics[key].label}
               </option>
@@ -105,7 +109,9 @@ function Trend({ report }: { report: AdMobReport }) {
       </div>
       {!values.length ? (
         <p className="text-surface-muted mt-6 mb-4 text-sm">
-          이 지표는 선택한 기간에 표시할 데이터가 없어요.
+          {hasPartialDay
+            ? '일부 값이 누락돼 이 지표의 일별 추이를 계산할 수 없어요.'
+            : '이 지표는 선택한 기간에 표시할 데이터가 없어요.'}
         </p>
       ) : (
         <figure className="mt-3 space-y-2.5" aria-label={`일별 ${metrics[metric].label} 그래프`}>
@@ -142,9 +148,10 @@ function Trend({ report }: { report: AdMobReport }) {
                   style={{ bottom: `${baseline}%` }}
                 />
                 {days.map(({ day, value }) => {
-                  const height = value === null ? 0 : Math.abs(percent(value));
+                  const plotted = typeof value === 'bigint' ? value : null;
+                  const height = plotted === null ? 0 : Math.abs(percent(plotted));
                   const bar =
-                    value === null
+                    plotted === null
                       ? 'bg-transparent'
                       : day === active?.day
                         ? 'bg-primary-gray'
@@ -159,8 +166,8 @@ function Trend({ report }: { report: AdMobReport }) {
                       <span
                         className={`absolute inset-x-px rounded-t-sm sm:inset-x-0.5 ${bar}`}
                         style={{
-                          height: value === zero ? 1 : `${height}%`,
-                          bottom: `${value !== null && value < zero ? baseline - height : baseline}%`,
+                          height: plotted === zero ? 1 : `${height}%`,
+                          bottom: `${plotted !== null && plotted < zero ? baseline - height : baseline}%`,
                         }}
                       />
                     </div>
@@ -248,18 +255,12 @@ function Details({ report }: { report: AdMobReport }) {
   const [platform, setPlatform] = useState<Platform | 'ALL'>('ALL');
   const rows = report.rows.filter((row) => platform === 'ALL' || platform === row.platform);
   const dates = [...new Set(rows.map(({ date }) => date))].sort((a, b) => b.localeCompare(a));
-  const groups = dates
-    .flatMap((date) =>
-      platforms
-        .filter((key) => platform === 'ALL' || platform === key)
-        .map((key) => ({
-          date,
-          platform: key,
-          totals: aggregateReport(rows.filter((row) => row.date === date && row.platform === key)),
-          present: rows.some((row) => row.date === date && row.platform === key),
-        })),
-    )
-    .filter(({ present }) => present);
+  const groups = dates.flatMap((date) =>
+    platforms.flatMap((key) => {
+      const group = rows.filter((row) => row.date === date && row.platform === key);
+      return group.length ? [{ date, platform: key, totals: aggregateReport(group) }] : [];
+    }),
+  );
   const totals = aggregateReport(rows);
 
   return (
@@ -417,8 +418,8 @@ export function AdMobDashboard({ report }: { report: AdMobReport }) {
               지표 계산 기준
             </summary>
             <p className="text-surface-muted mb-3 text-xs">
-              —는 값이 없거나 분모가 0이라 계산할 수 없는 경우입니다. 비율은 건수 합계를 기준으로
-              계산합니다.
+              —는 값이 없거나 분모가 0인 경우입니다. 일부 누락은 불완전한 합계 대신 표시합니다.
+              비율은 건수 합계를 기준으로 계산합니다.
             </p>
             <dl className="grid gap-x-6 gap-y-3 pb-4 sm:grid-cols-2">
               {metricKeys.map((metric) => (

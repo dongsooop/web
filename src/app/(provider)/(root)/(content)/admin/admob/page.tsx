@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
+import Button from '@/components/ui/Button';
 import { useAuthStore } from '@/features/auth/stores/useAuthStore';
 import { AdMobDashboard, AdMobSkeleton } from '@/features/admob/Dashboard';
 import type { AdMobReport, ReportDays } from '@/features/admob/report';
@@ -85,14 +86,14 @@ export default function AdMobReportPage() {
                   : '광고 실적을 불러오지 못했습니다.'}
               </p>
               {query.error instanceof ApiError && query.error.status === 403 ? null : (
-                <button
-                  type="button"
+                <Button
+                  color="outline"
+                  isLoading={query.isFetching}
+                  className="focus-visible:outline-primary focus-visible:outline-2"
                   onClick={() => void query.refetch()}
-                  disabled={query.isFetching}
-                  className="border-surface-border text-primary-gray focus-visible:outline-primary min-h-11 rounded-lg border bg-white px-3 text-sm font-semibold hover:underline focus-visible:outline-2 disabled:opacity-60"
                 >
                   {query.isFetching ? '다시 불러오는 중' : '다시 시도'}
-                </button>
+                </Button>
               )}
             </div>
           ) : null}

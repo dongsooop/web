@@ -57,26 +57,36 @@ export function platformLabel(platform: Platform) {
   return platform === 'ANDROID' ? 'Android' : 'iOS';
 }
 
-function sum(rows: ReportRow[], metric: RawMetric) {
-  if (!rows.length) return null;
+// A partial aggregate is not a valid period total. Keep it distinct from no data.
+export type MetricResult = bigint | 'partial' | null;
+
+function sum(rows: ReportRow[], metric: RawMetric): MetricResult {
+  let valid = 0;
   let result = ZERO;
   for (const row of rows) {
     const value = row[metric];
-    if (value == null || !/^-?\d+$/.test(value)) return null;
+    if (value == null || !/^-?\d+$/.test(value)) continue;
+    valid++;
     result += BigInt(value);
   }
-  return result;
+  return !valid ? null : valid < rows.length ? 'partial' : result;
 }
 
-function ratio(numerator: bigint | null, denominator: bigint | null, multiplier: number) {
-  if (numerator == null || denominator == null || denominator <= ZERO) return null;
+function ratio(
+  numerator: MetricResult,
+  denominator: MetricResult,
+  multiplier: number,
+): MetricResult {
+  if (numerator === null || denominator === null || denominator === ZERO) return null;
+  if (numerator === 'partial' || denominator === 'partial') return 'partial';
+  if (denominator < ZERO) return null;
   const scaled = numerator * BigInt(multiplier);
   const absolute = scaled < ZERO ? -scaled : scaled;
   const rounded = (absolute + denominator / BigInt(2)) / denominator;
   return scaled < ZERO ? -rounded : rounded;
 }
 
-export function aggregateReport(rows: ReportRow[]): Record<Metric, bigint | null> {
+export function aggregateReport(rows: ReportRow[]): Record<Metric, MetricResult> {
   const [estimatedEarningsMicros, impressions, adRequests, matchedRequests, clicks] =
     rawMetrics.map((metric) => sum(rows, metric));
   return {
