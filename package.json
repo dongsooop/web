@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test:admob": "node --experimental-strip-types --test tests/admob-report.test.mjs",
     "format": "prettier --write ."
   },
   "dependencies": {
